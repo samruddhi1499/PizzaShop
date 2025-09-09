@@ -1,0 +1,159 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Pizza Shop</title>
+</head>
+
+<body>
+    <h1>Pizza Shop</h1>
+
+    <div>
+        <label>Username:</label>
+        <input type="text" id="username" placeholder="Enter username">
+        <br><br>
+        <label>Password:</label>
+        <input type="password" id="password" placeholder="Enter password">
+        <br><br>
+        <button onclick="fetchPizza()">Login & Load Pizza</button>
+    </div>
+
+    <hr>
+
+    <div id="pizzaList"></div>
+    <div id="cart"></div>
+
+
+    <script>
+        let cart = [];
+        let username = '';
+        let password = '';
+
+        // Fetch Pizza List
+        function fetchPizza() {
+            username = document.getElementById('username').value;
+            password = document.getElementById('password').value;
+
+            if (!username || !password) {
+                alert("Please enter both username and password.");
+                return;
+            }
+
+            fetch('api/pizzas', {
+                headers: {
+                    'Authorization': 'Basic ' + btoa(username + ":" + password)
+                }
+            })
+                .then(response => {
+                    if (response.status === 401) {
+                        throw new Error('Unauthorized: Invalid username or password.');
+                    }
+                    return response.json();
+                })
+                .then(data => {
+                    let output = "<h2>Pizza Menu:</h2><ul>";
+                    data.forEach(pizza => {
+                        output += `<li>${pizza.type} - ${pizza.size}
+                                <button onclick="addToCart(${pizza.id}, '${pizza.type}', '${pizza.size}')">Add to Cart</button>
+                                </li>`;
+                    });
+                    output += "</ul>";
+                    
+                    document.getElementById("pizzaList").innerHTML = output;
+                })
+                .catch(error => {
+                    document.getElementById("pizzaList").innerHTML = `<span style="color:red">${error.message}</span>`;
+                });
+        }
+
+        // Add to Cart
+        function addToCart(pizzaId, type, size) {
+            const item = { pizzaId: pizzaId, type: type, size: size, quantity: 1 };
+
+            fetch('api/Carts', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Basic ' + btoa(username + ":" + password)
+                },
+                body: JSON.stringify(item)
+            })
+                .then(res => res.json())
+                .then(data => {
+                    console.log("Added to cart:", data); // Debug to check API response
+                    cart.push({
+                        id: data.id,
+                        pizzaId: data.pizzaId,  // Ensure using correct properties
+                        type: data.type,
+                        size: data.size,
+                        quantity: data.quantity
+                    });
+                    updateCartUI();
+                });
+        }
+
+        // Remove from Cart
+        function removeFromCart(id) {
+            fetch(`api/Carts/${id}`, {
+                method: 'DELETE',
+                headers: { 'Authorization': 'Basic ' + btoa(username + ":" + password) }
+            })
+                .then(() => {
+                    cart = cart.filter(item => item.id !== id);
+                    updateCartUI();
+                });
+        }
+
+        // Update Cart UI
+        function updateCartUI() {
+            let output = '<h3>Cart Items:</h3><ul>';
+
+            cart.forEach(item => {
+                output += `<li>${item.type} (${item.size})
+                        <button onclick="removeFromCart(${item.id})">Remove</button></li>`;
+            });
+            output += '</ul>';
+            output += `   <button onclick=placeOrder()>Place Order</button>`
+            document.getElementById('cart').innerHTML = output;
+        }
+
+        // Place Order
+        function placeOrder() {
+            // Ensure we only send necessary properties (exclude 'Id')
+            const cartWithoutId = cart.map(item => ({
+                pizzaId: item.pizzaId,
+                type: item.type,
+                size: item.size,
+                quantity: item.quantity
+            }));
+
+            fetch('api/Orders', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Basic ' + btoa(username + ":" + password)
+                },
+                body: JSON.stringify({ items: cartWithoutId })
+            })
+                .then(res => {
+                    if (!res.ok) {
+                        throw new Error("Error placing order!");
+                    }
+                    return res.json();
+                })
+                .then(orderData => {
+                    alert("Order placed successfully!");
+                    cart = []; // Clear the cart after order is placed
+                    updateCartUI();
+                })
+                .catch(error => {
+                    console.error("Error:", error);
+                    alert("Error placing order. Please try again.");
+                });
+        }
+
+    </script>
+</body>
+
+</html>
